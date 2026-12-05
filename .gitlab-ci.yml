@@ -7,6 +7,7 @@ stages:
   - checkov
   - plan
   - apply
+  - terratest
 
 default:
   tags:
@@ -94,3 +95,40 @@ apply:
     paths:
       - infra/outputs.json
       - infra/.terraform.lock.hcl
+
+terratest:
+  stage: terratest
+  image: golang:1.26
+  allow_failure: false
+  resource_group: terraform-state
+
+  needs:
+    - job: apply
+      artifacts: true
+
+  variables:
+    GOMODCACHE: "${CI_PROJECT_DIR}/.cache/go-mod"
+    GOCACHE: "${CI_PROJECT_DIR}/.cache/go-build"
+
+  cache:
+    key:
+      files:
+        - infra/test/go.sum
+    paths:
+      - .cache/go-mod/
+      - .cache/go-build/
+
+  before_script:
+    - cd "${TF_ROOT}"
+    - umask 077
+    - test -s outputs.json
+    - test -n "${AUTHORIZED_KEY:-}"
+    - printf '%s' "${AUTHORIZED_KEY}" | base64 -d > authorized_key.json
+    - cd test
+
+  script:
+    - go mod download
+    - go test -mod=readonly -p 2 -v -timeout 10m ./...
+
+  after_script:
+    - rm -f "${TF_ROOT}/authorized_key.json"
