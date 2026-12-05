@@ -15,7 +15,7 @@ frontend:
     host: front-s14239774.2sem.students-projects.ru
     path: /
     pathType: Prefix
-  containerPort: 80
+  containerPort: 8080
   image: petrkrotov/sausage-frontend:latest
   resources:
     requests:
@@ -25,6 +25,17 @@ frontend:
       memory: 128Mi
       cpu: '1'
   nginxConf: nginx.conf
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
 backend:
   annotations:
     path: /actuator/prometheus
@@ -86,6 +97,17 @@ backend:
     periodSeconds: 10
     timeoutSeconds: 3
     failureThreshold: 6
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
 backend-report:
   replicas: 1
   revisionHistoryLimit: 15
@@ -112,6 +134,17 @@ backend-report:
         type: Utilization
         averageUtilization: 75
   containerPort: 8080
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
 infra:
   postgresql:
     env:
@@ -127,6 +160,19 @@ infra:
       limits:
         cpu: 250m
         memory: 256Mi
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      runAsGroup: 999
+      seccompProfile:
+        type: RuntimeDefault
+      fsGroup: 999
+      fsGroupChangePolicy: OnRootMismatch
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
   mongodb:
     env:
       MONGO_INITDB_ROOT_USERNAME: root
@@ -142,3 +188,16 @@ infra:
       limits:
         cpu: 250m
         memory: 512Mi
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      runAsGroup: 999
+      seccompProfile:
+        type: RuntimeDefault
+      fsGroup: 999
+      fsGroupChangePolicy: OnRootMismatch
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL

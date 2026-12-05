@@ -11,13 +11,13 @@ FROM eclipse-temurin:17-jre-alpine
 
 ARG VERSION=0.0.0
 RUN apk add --no-cache dumb-init curl ca-certificates \
-    && addgroup -S jaruser \
-    && adduser -S -D -H -s /sbin/nologin -G jaruser jaruser \
+    && addgroup -S -g 10001 jaruser \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G jaruser jaruser \
     && mkdir -p /logs/reports \
     && chown -R jaruser:jaruser /logs
 WORKDIR /app
 COPY --from=builder --chown=jaruser:jaruser \
     /usr/src/app/target/sausage-store-${VERSION}.jar /app/sausage-store.jar
 EXPOSE 8080
-USER jaruser
+USER 10001:10001
 ENTRYPOINT ["dumb-init", "--", "java", "-Dmyserver.bindPort=8080", "-jar", "/app/sausage-store.jar"]

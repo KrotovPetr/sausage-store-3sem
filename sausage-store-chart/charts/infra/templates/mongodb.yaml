@@ -13,9 +13,13 @@ spec:
       labels:
         app: mongodb
     spec:
+      securityContext:
+{{ toYaml .Values.mongodb.podSecurityContext | indent 8 }}
       containers:
         - name: mongodb
           image: mongo:7.0
+          securityContext:
+{{ toYaml .Values.mongodb.securityContext | indent 12 }}
           envFrom:
             - configMapRef:
                 name: mongodb-conf

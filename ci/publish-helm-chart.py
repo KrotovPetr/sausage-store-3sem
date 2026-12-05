@@ -81,9 +81,13 @@ def prepare_chart(docker_user, image_tag, version):
         chart_path.write_text(yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True))
 
     subprocess.run(["helm", "lint", str(chart)], check=True)
+    rendered = subprocess.check_output(
+        ["helm", "template", "sausage-store-s14239774", str(chart)], text=True
+    )
     subprocess.run(
-        ["helm", "template", "sausage-store-s14239774", str(chart)],
-        stdout=subprocess.DEVNULL,
+        [sys.executable, "ci/check-pod-security.py"],
+        input=rendered,
+        text=True,
         check=True,
     )
 

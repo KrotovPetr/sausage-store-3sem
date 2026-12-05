@@ -7,7 +7,8 @@ RUN npm ci --legacy-peer-deps --omit=optional --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.28-alpine
+FROM nginxinc/nginx-unprivileged:1.28-alpine
 
-COPY --from=builder /usr/src/app/dist/frontend/ /usr/share/nginx/html/
-EXPOSE 80
+COPY --from=builder --chown=101:101 /usr/src/app/dist/frontend/ /usr/share/nginx/html/
+USER 101:101
+EXPOSE 8080
