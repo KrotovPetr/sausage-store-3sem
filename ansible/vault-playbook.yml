@@ -1,0 +1,14 @@
+- name: Deploy Vault in dev mode
+  hosts: vault
+  become: true
+
+  pre_tasks:
+    - name: Validate Vault root token from CI
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'VAULT_DEV_ROOT_TOKEN') | length >= 32
+      no_log: true
+
+  roles:
+    - docker
+    - vault

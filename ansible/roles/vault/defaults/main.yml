@@ -1,0 +1,4 @@
+vault_image: hashicorp/vault:2.2.2
+vault_container_name: vault
+vault_port: 8200
+vault_dev_root_token: "{{ lookup('ansible.builtin.env', 'VAULT_DEV_ROOT_TOKEN') }}"

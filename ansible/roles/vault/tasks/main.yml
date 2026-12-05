@@ -1,0 +1,40 @@
+- name: Run Vault container in dev mode
+  community.docker.docker_container:
+    name: "{{ vault_container_name }}"
+    image: "{{ vault_image }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    command:
+      - server
+      - -dev
+    capabilities:
+      - IPC_LOCK
+    published_ports:
+      - "0.0.0.0:{{ vault_port }}:8200"
+    env:
+      VAULT_DEV_ROOT_TOKEN_ID: "{{ vault_dev_root_token }}"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://127.0.0.1:8200"
+    log_driver: json-file
+    log_options:
+      max-size: "10m"
+      max-file: "3"
+  no_log: true
+
+- name: Wait for Vault API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ vault_port }}/v1/sys/health"
+    status_code: 200
+    return_content: true
+    use_proxy: false
+  register: vault_health
+  until: vault_health.status | default(0) == 200
+  retries: 30
+  delay: 2
+
+- name: Verify Vault is initialized and unsealed
+  ansible.builtin.assert:
+    that:
+      - vault_health.json.initialized
+      - not vault_health.json.sealed
