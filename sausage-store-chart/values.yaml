@@ -1,10 +1,9 @@
 global:
   imagePullPolicy: Always
   vault:
-    host: <your-vault-host-ip>
+    host: 153.51.180.37
     name: vault
-    vaultToken: someToken
-
+    vaultToken: ''
 frontend:
   replicas: 1
   revisionHistoryLimit: 15
@@ -13,25 +12,24 @@ frontend:
   service:
     port: 80
   ingress:
-    host: <your-id-or-login>.2sem.students-projects.ru
+    host: front-s14239774.2sem.students-projects.ru
     path: /
     pathType: Prefix
   containerPort: 80
-  image: <your-dockerhub>/sausage-frontend:latest
+  image: petrkrotov/sausage-frontend:latest
   resources:
     requests:
-      memory: "128Mi"
-      cpu: "100m"
+      memory: 128Mi
+      cpu: 100m
     limits:
-      memory: "128Mi"
-      cpu: "1"
+      memory: 128Mi
+      cpu: '1'
   nginxConf: nginx.conf
-
 backend:
   annotations:
     path: /actuator/prometheus
-    port: "8080"
-    scrape: "true"
+    port: '8080'
+    scrape: 'true'
   env:
     postgresUri: jdbc:postgresql://postgresql:5432/sausage-store
     reportPath: /logs/reports
@@ -43,17 +41,17 @@ backend:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 50%
-      maxSurge: 20%
-  image: <your-dockerhub>/sausage-backend:latest
+      maxUnavailable: 1
+      maxSurge: 0
+  image: petrkrotov/sausage-backend:latest
   imagePullPolicy: Always
   resources:
     requests:
-      memory: "256Mi"
-      cpu: "100m"
+      memory: 256Mi
+      cpu: 100m
     limits:
-      memory: "512Mi"
-      cpu: "1"
+      memory: 512Mi
+      cpu: '1'
   containerPort: 8080
   livenessProbe:
     httpGet:
@@ -65,19 +63,29 @@ backend:
     failureThreshold: 6
   vpa:
     updatePolicy:
-      updateMode: "Auto"
+      updateMode: 'Off'
     resourcePolicy:
       containerPolicies:
-        - containerName: "*"
-          minAllowed:
-            cpu: 0m
-            memory: 0Mi
-          maxAllowed:
-            cpu: 1
-            memory: 1Gi
-          controlledResources: ["cpu", "memory"]
-          controlledValues: RequestsAndLimits
-
+      - containerName: '*'
+        minAllowed:
+          cpu: 0m
+          memory: 0Mi
+        maxAllowed:
+          cpu: 1
+          memory: 1Gi
+        controlledResources:
+        - cpu
+        - memory
+        controlledValues: RequestsAndLimits
+    enabled: true
+  readinessProbe:
+    httpGet:
+      path: /actuator/health
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 6
 backend-report:
   replicas: 1
   revisionHistoryLimit: 15
@@ -86,16 +94,16 @@ backend-report:
   env:
     port: 8080
     db: mongodb://reports:reportspassword@mongodb:27017/sausage-store
-  image: <your-dockerhub>/sausage-backend-report:latest
+  image: petrkrotov/sausage-backend-report:latest
   resources:
     requests:
-      memory: "128Mi"
-      cpu: "0.1"
+      memory: 128Mi
+      cpu: '0.1'
     limits:
-      memory: "256Mi"
-      cpu: "0.2"
+      memory: 256Mi
+      cpu: '0.2'
   minReplicas: 1
-  maxReplicas: 5
+  maxReplicas: 2
   metrics:
   - type: Resource
     resource:
@@ -104,16 +112,21 @@ backend-report:
         type: Utilization
         averageUtilization: 75
   containerPort: 8080
-
-
 infra:
   postgresql:
     env:
-      POSTGRES_DB: "sausage-store"
-      POSTGRES_USER: "store"
-      POSTGRES_PASSWORD: "passwordstore"
+      POSTGRES_DB: sausage-store
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: passwordstore
       PGDATA: /var/lib/postgresql/data/pgdata
     containerPort: 5432
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
   mongodb:
     env:
       MONGO_INITDB_ROOT_USERNAME: root
@@ -122,3 +135,10 @@ infra:
       MONGO_REPORTS_USERNAME: reports
       MONGO_REPORTS_PASSWORD: reportspassword
     containerPort: 27017
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 512Mi

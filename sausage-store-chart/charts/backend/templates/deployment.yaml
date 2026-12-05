@@ -62,7 +62,9 @@ spec:
             - name: {{ .Chart.Name }}
               containerPort: {{ .Values.containerPort }}
           livenessProbe:
-{{ toYaml .Values.livenessProbe | indent 12 }} 
+{{ toYaml .Values.livenessProbe | indent 12 }}
+          readinessProbe:
+{{ toYaml .Values.readinessProbe | indent 12 }} 
       volumes:
       - name: {{ .Release.Name }}-{{ .Chart.Name }}-conf
         configMap:
@@ -74,6 +76,7 @@ spec:
               path: report_path
             - key: log_path
               path: log_path
+{{- if .Values.vpa.enabled }}
 ---
 apiVersion: autoscaling.k8s.io/v1
 kind: VerticalPodAutoscaler
@@ -88,3 +91,4 @@ spec:
 {{ toYaml .Values.vpa.updatePolicy | indent 4 }} 
   resourcePolicy:
 {{ toYaml .Values.vpa.resourcePolicy | indent 4 }} 
+{{- end }}

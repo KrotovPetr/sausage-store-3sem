@@ -14,41 +14,40 @@ spec:
         app: postgresql
     spec:
       containers:
-      - name: postgresql
-        image: postgres:16
-        envFrom:
-          - configMapRef:
-              name: postgresql-conf
-        ports:
-        - containerPort: {{ .Values.postgresql.containerPort }}
+        - name: postgresql
+          image: postgres:16
+          envFrom:
+            - configMapRef:
+                name: postgresql-conf
+          ports:
+            - containerPort: {{ .Values.postgresql.containerPort }}
+          resources:
+{{ toYaml .Values.postgresql.resources | indent 12 }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.postgresql.containerPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: postgresql-data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: postgresql-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            memory: "128Mi"
-            cpu: "50m"
-          limits:
-            memory: "256Mi"
-        volumeMounts:
-        - name: postgresql-data
-          mountPath: /var/lib/postgresql/data
-  volumeClaimTemplates:
-  - metadata:
-      name: postgresql-data
-    spec:
-      accessModes: [ "ReadWriteOnce" ]
-      resources:
-        requests:
-          storage: 1Gi
+            storage: 1Gi
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: postgresql
-  labels:
-    app: postgresql
 spec:
   ports:
-  - port: {{ .Values.postgresql.containerPort }}
-    targetPort: {{ .Values.postgresql.containerPort }}
+    - port: {{ .Values.postgresql.containerPort }}
+      targetPort: {{ .Values.postgresql.containerPort }}
   selector:
     app: postgresql
   clusterIP: None
@@ -58,7 +57,6 @@ kind: ConfigMap
 metadata:
   name: postgresql-conf
 data:
-  POSTGRES_DB: {{ .Values.postgresql.env.POSTGRES_DB }}
-  POSTGRES_USER: {{ .Values.postgresql.env.POSTGRES_USER }}
-  POSTGRES_PASSWORD: {{ .Values.postgresql.env.POSTGRES_PASSWORD }}
-  PGDATA: {{ .Values.postgresql.env.PGDATA }}
+{{- range $name, $value := .Values.postgresql.env }}
+  {{ $name }}: {{ $value | quote }}
+{{- end }}

@@ -12,6 +12,7 @@ stages:
 - ansible
 - publish_check
 - image_build
+- chart_publish
 default:
   tags:
   - docker
@@ -34,6 +35,15 @@ variables:
     - plan
     - apply
     - destroy
+  K8S_ACTION:
+    description: Build container images or package an existing image revision
+    value: build
+    options:
+    - build
+    - package
+  IMAGE_TAG:
+    description: Full commit SHA of successful image build; required when K8S_ACTION=package
+    value: ''
 security_scan:
   stage: checkov
   image: python:3.12-slim
@@ -218,7 +228,7 @@ build_and_push_images:
   - job: check_publish_access
     artifacts: false
   rules:
-  - if: $OPERATION == "k8s"
+  - if: $OPERATION == "k8s" && $K8S_ACTION == "build"
     when: manual
   variables:
     DOCKER_HOST: tcp://docker:2375
@@ -238,3 +248,27 @@ build_and_push_images:
   - sh ci/build-images.sh
   after_script:
   - rm -f "${DOCKER_CONFIG}/config.json"
+package_helm_chart:
+  stage: chart_publish
+  image:
+    name: alpine/helm:3.19.5
+    entrypoint:
+    - ''
+  timeout: 10m
+  resource_group: helm-chart-publish
+  allow_failure: false
+  needs:
+  - job: check_publish_access
+    artifacts: false
+  rules:
+  - if: $OPERATION == "k8s" && $K8S_ACTION == "package"
+    when: manual
+  before_script:
+  - apk add --no-cache python3 py3-yaml ca-certificates
+  script:
+  - python3 ci/publish-helm-chart.py
+  artifacts:
+    access: maintainer
+    expire_in: 7 days
+    paths:
+    - .helm-ci/packages/*.tgz
