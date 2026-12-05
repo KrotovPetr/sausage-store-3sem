@@ -13,6 +13,7 @@ default:
 
 variables:
   TF_ROOT: "${CI_PROJECT_DIR}/infra"
+  TF_CLI_CONFIG_FILE: "${CI_PROJECT_DIR}/infra/terraform.tfrc"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
 
