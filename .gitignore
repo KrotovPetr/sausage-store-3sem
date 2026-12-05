@@ -8,3 +8,5 @@ infra/.terraform*
 *.tfplan
 crash.log
 !infra/.terraform.lock.hcl
+infra/tfplan
+infra/outputs.json

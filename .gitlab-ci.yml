@@ -6,6 +6,7 @@ workflow:
 stages:
   - checkov
   - plan
+  - apply
 
 default:
   tags:
@@ -71,4 +72,25 @@ plan:
     expire_in: 1 day
     paths:
       - infra/tfplan
+      - infra/.terraform.lock.hcl
+
+apply:
+  extends: plan
+  stage: apply
+  when: manual
+  allow_failure: false
+
+  needs:
+    - job: plan
+      artifacts: true
+
+  script:
+    - terraform apply -input=false -no-color tfplan
+    - terraform output -json > outputs.json
+
+  artifacts:
+    access: maintainer
+    expire_in: 7 days
+    paths:
+      - infra/outputs.json
       - infra/.terraform.lock.hcl
