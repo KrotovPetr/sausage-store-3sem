@@ -1,32 +1,20 @@
-# ==================================
-# Terraform & Provider Configuration
-# ==================================
-
 terraform {
+  required_version = ">= 1.6.0, < 2.0.0"
+
   required_providers {
     yandex = {
       source  = "yandex-cloud/yandex"
+      version = "0.260.0"
     }
   }
-  required_version = ">= 0.13"
 
-
-  backend "http" {
-    address = "<repo-address>"
-    lock_address="<repo-address>"
-    unlock_address="<repo-address>"
-    lock_method="POST"
-    unlock_method="DELETE"
-    retry_wait_min=5
-    username = "terraform"
-  }
-
+  backend "http" {}
 }
 
 provider "yandex" {
-  service_account_key_file = "authorized_key.json"
+  service_account_key_file = "${path.module}/authorized_key.json"
+
   cloud_id  = var.cloud_id
   folder_id = var.folder_id
-  zone      = "ru-central1-a"
+  zone      = var.zone
 }
-

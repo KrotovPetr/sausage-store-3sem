@@ -1,0 +1,15 @@
+directory:
+  - .
+
+framework:
+  - terraform
+
+external-checks-dir:
+  - ./custom_policies
+
+skip-check:
+  - CKV_YC_2
+
+output: cli
+soft-fail: true
+skip-download: true

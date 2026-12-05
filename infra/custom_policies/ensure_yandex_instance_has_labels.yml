@@ -1,0 +1,12 @@
+metadata:
+  id: CKV2_CUSTOM_1
+  name: Ensure Yandex Compute instances have labels
+  category: CONVENTION
+  severity: MEDIUM
+
+definition:
+  cond_type: attribute
+  resource_types:
+    - yandex_compute_instance
+  attribute: labels
+  operator: exists

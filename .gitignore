@@ -2,3 +2,9 @@
 .github
 authorized_key.json
 infra/.terraform*
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+!infra/.terraform.lock.hcl
