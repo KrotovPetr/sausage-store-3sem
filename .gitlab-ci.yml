@@ -1,19 +1,18 @@
 workflow:
   rules:
-  - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $OPERATION == "terraform"
+  - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &&
+      ($OPERATION == "terraform" || $OPERATION == "ansible")
   - when: never
-
 stages:
 - checkov
 - plan
 - apply
 - terratest
 - destroy
-
+- ansible
 default:
   tags:
   - docker
-
 variables:
   TF_ROOT: ${CI_PROJECT_DIR}/infra
   TF_CLI_CONFIG_FILE: ${CI_PROJECT_DIR}/infra/terraform.tfrc
@@ -33,7 +32,6 @@ variables:
     - plan
     - apply
     - destroy
-
 security_scan:
   stage: checkov
   image: python:3.12-slim
@@ -41,12 +39,13 @@ security_scan:
   - python -m pip install --no-cache-dir checkov==3.4.14
   - cd "${TF_ROOT}"
   - checkov --config-file .checkov.yml
-
+  rules:
+  - if: $OPERATION == "terraform"
 plan:
   extends: .terraform
   stage: plan
   rules:
-  - if: $TF_ACTION == "plan" || $TF_ACTION == "apply"
+  - if: $OPERATION == "terraform" && ($TF_ACTION == "plan" || $TF_ACTION == "apply")
   script:
   - terraform fmt -check -diff
   - terraform validate -no-color
@@ -57,7 +56,6 @@ plan:
     paths:
     - infra/tfplan
     - infra/.terraform.lock.hcl
-
 apply:
   extends: .terraform
   stage: apply
@@ -75,9 +73,8 @@ apply:
     - infra/outputs.json
     - infra/.terraform.lock.hcl
   rules:
-  - if: $TF_ACTION == "apply"
+  - if: $OPERATION == "terraform" && $TF_ACTION == "apply"
     when: manual
-
 terratest:
   stage: terratest
   image: golang:1.26
@@ -109,8 +106,7 @@ terratest:
   after_script:
   - rm -f "${TF_ROOT}/authorized_key.json"
   rules:
-  - if: $TF_ACTION == "apply"
-
+  - if: $OPERATION == "terraform" && $TF_ACTION == "apply"
 .terraform:
   image:
     name: hashicorp/terraform:1.6.6
@@ -134,12 +130,11 @@ terratest:
   - terraform init -input=false -no-color
   after_script:
   - rm -f "${TF_ROOT}/authorized_key.json"
-
 destroy_plan:
   extends: .terraform
   stage: plan
   rules:
-  - if: $TF_ACTION == "destroy"
+  - if: $OPERATION == "terraform" && $TF_ACTION == "destroy"
   script:
   - terraform validate -no-color
   - terraform plan -destroy -input=false -no-color -out=destroy.tfplan
@@ -149,16 +144,52 @@ destroy_plan:
     paths:
     - infra/destroy.tfplan
     - infra/.terraform.lock.hcl
-
 destroy:
   extends: .terraform
   stage: destroy
   allow_failure: false
   rules:
-  - if: $TF_ACTION == "destroy"
+  - if: $OPERATION == "terraform" && $TF_ACTION == "destroy"
     when: manual
   needs:
   - job: destroy_plan
     artifacts: true
   script:
   - terraform apply -input=false -no-color destroy.tfplan
+ansible_deploy:
+  stage: ansible
+  image: python:3.12-slim
+  timeout: 20m
+  resource_group: terraform-state
+  allow_failure: false
+  rules:
+  - if: $OPERATION == "ansible"
+    when: manual
+  variables:
+    ANSIBLE_CONFIG: ${CI_PROJECT_DIR}/ansible/ansible.cfg
+    ANSIBLE_HOST_KEY_CHECKING: 'true'
+    ANSIBLE_PRIVATE_KEY_FILE: ${CI_PROJECT_DIR}/.ci-ssh/id_ed25519
+    ANSIBLE_SSH_COMMON_ARGS: -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${CI_PROJECT_DIR}/.ci-ssh/known_hosts
+  before_script:
+  - test -n "${SSH_PRIVATE_KEY_B64:-}"
+  - test -n "${VAULT_DEV_ROOT_TOKEN:-}"
+  - test -s "${SSH_KNOWN_HOSTS:-/dev/null}"
+  - apt-get update -qq
+  - apt-get install -y --no-install-recommends openssh-client ca-certificates
+  - umask 077
+  - mkdir -p "${CI_PROJECT_DIR}/.ci-ssh"
+  - printf '%s' "${SSH_PRIVATE_KEY_B64}" | base64 -d > "${ANSIBLE_PRIVATE_KEY_FILE}"
+  - cp "${SSH_KNOWN_HOSTS}" "${CI_PROJECT_DIR}/.ci-ssh/known_hosts"
+  - chmod 600 "${ANSIBLE_PRIVATE_KEY_FILE}" "${CI_PROJECT_DIR}/.ci-ssh/known_hosts"
+  - ssh-keygen -y -f "${ANSIBLE_PRIVATE_KEY_FILE}" > /dev/null
+  - python -m pip install --quiet --no-cache-dir -r ansible/requirements.txt
+  - cd ansible
+  - ansible-galaxy collection install -r requirements.yml
+  script:
+  - VAULT_HOST="$(python ci/get-vault-host.py)"
+  - export VAULT_HOST
+  - ssh-keygen -F "${VAULT_HOST}" -f "${CI_PROJECT_DIR}/.ci-ssh/known_hosts" > /dev/null
+  - ansible-playbook --syntax-check vault-playbook.yml
+  - ansible-playbook vault-playbook.yml
+  after_script:
+  - rm -f "${CI_PROJECT_DIR}/.ci-ssh/id_ed25519" "${CI_PROJECT_DIR}/.ci-ssh/known_hosts"
