@@ -1,134 +1,164 @@
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $OPERATION == "terraform"'
-    - when: never
+  - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $OPERATION == "terraform"
+  - when: never
 
 stages:
-  - checkov
-  - plan
-  - apply
-  - terratest
+- checkov
+- plan
+- apply
+- terratest
+- destroy
 
 default:
   tags:
-    - docker
+  - docker
 
 variables:
-  TF_ROOT: "${CI_PROJECT_DIR}/infra"
-  TF_CLI_CONFIG_FILE: "${CI_PROJECT_DIR}/infra/terraform.tfrc"
-  TF_IN_AUTOMATION: "true"
-  TF_INPUT: "false"
-
+  TF_ROOT: ${CI_PROJECT_DIR}/infra
+  TF_CLI_CONFIG_FILE: ${CI_PROJECT_DIR}/infra/terraform.tfrc
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
   OPERATION:
-    description: "Select CI/CD operation"
-    value: "terraform"
+    description: Select CI/CD operation
+    value: terraform
     options:
-      - "terraform"
-      - "ansible"
-      - "k8s"
+    - terraform
+    - ansible
+    - k8s
+  TF_ACTION:
+    description: Select Terraform action
+    value: plan
+    options:
+    - plan
+    - apply
+    - destroy
 
 security_scan:
   stage: checkov
   image: python:3.12-slim
   script:
-    - python -m pip install --no-cache-dir checkov==3.4.14
-    - cd "${TF_ROOT}"
-    - checkov --config-file .checkov.yml
+  - python -m pip install --no-cache-dir checkov==3.4.14
+  - cd "${TF_ROOT}"
+  - checkov --config-file .checkov.yml
 
 plan:
+  extends: .terraform
   stage: plan
-  image:
-    name: hashicorp/terraform:1.6.6
-    entrypoint: [""]
-
-  resource_group: terraform-state
-
-  variables:
-    TF_HTTP_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate"
-    TF_HTTP_LOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate/lock"
-    TF_HTTP_UNLOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate/lock"
-    TF_HTTP_USERNAME: "gitlab-ci-token"
-    TF_HTTP_LOCK_METHOD: "POST"
-    TF_HTTP_UNLOCK_METHOD: "DELETE"
-    TF_HTTP_RETRY_WAIT_MIN: "5"
-
-  before_script:
-    - cd "${TF_ROOT}"
-    - umask 077
-    - test -n "${AUTHORIZED_KEY:-}"
-    - printf '%s' "${AUTHORIZED_KEY}" | base64 -d > authorized_key.json
-    - export TF_HTTP_PASSWORD="${CI_JOB_TOKEN}"
-    - terraform init -input=false -no-color
-
+  rules:
+  - if: $TF_ACTION == "plan" || $TF_ACTION == "apply"
   script:
-    - terraform fmt -check -diff
-    - terraform validate -no-color
-    - terraform plan -input=false -no-color -out=tfplan
-
-  after_script:
-    - rm -f "${TF_ROOT}/authorized_key.json"
-
+  - terraform fmt -check -diff
+  - terraform validate -no-color
+  - terraform plan -input=false -no-color -out=tfplan
   artifacts:
     access: maintainer
     expire_in: 1 day
     paths:
-      - infra/tfplan
-      - infra/.terraform.lock.hcl
+    - infra/tfplan
+    - infra/.terraform.lock.hcl
 
 apply:
-  extends: plan
+  extends: .terraform
   stage: apply
-  when: manual
   allow_failure: false
-
   needs:
-    - job: plan
-      artifacts: true
-
+  - job: plan
+    artifacts: true
   script:
-    - terraform apply -input=false -no-color tfplan
-    - terraform output -json > outputs.json
-
+  - terraform apply -input=false -no-color tfplan
+  - terraform output -json > outputs.json
   artifacts:
     access: maintainer
     expire_in: 7 days
     paths:
-      - infra/outputs.json
-      - infra/.terraform.lock.hcl
+    - infra/outputs.json
+    - infra/.terraform.lock.hcl
+  rules:
+  - if: $TF_ACTION == "apply"
+    when: manual
 
 terratest:
   stage: terratest
   image: golang:1.26
   allow_failure: false
   resource_group: terraform-state
-
   needs:
-    - job: apply
-      artifacts: true
-
+  - job: apply
+    artifacts: true
   variables:
-    GOMODCACHE: "${CI_PROJECT_DIR}/.cache/go-mod"
-    GOCACHE: "${CI_PROJECT_DIR}/.cache/go-build"
-
+    GOMODCACHE: ${CI_PROJECT_DIR}/.cache/go-mod
+    GOCACHE: ${CI_PROJECT_DIR}/.cache/go-build
   cache:
     key:
       files:
-        - infra/test/go.sum
+      - infra/test/go.sum
     paths:
-      - .cache/go-mod/
-      - .cache/go-build/
-
+    - .cache/go-mod/
+    - .cache/go-build/
   before_script:
-    - cd "${TF_ROOT}"
-    - umask 077
-    - test -s outputs.json
-    - test -n "${AUTHORIZED_KEY:-}"
-    - printf '%s' "${AUTHORIZED_KEY}" | base64 -d > authorized_key.json
-    - cd test
-
+  - cd "${TF_ROOT}"
+  - umask 077
+  - test -s outputs.json
+  - test -n "${AUTHORIZED_KEY:-}"
+  - printf '%s' "${AUTHORIZED_KEY}" | base64 -d > authorized_key.json
+  - cd test
   script:
-    - go mod download
-    - go test -mod=readonly -p 2 -v -timeout 10m ./...
-
+  - go mod download
+  - go test -mod=readonly -p 2 -v -timeout 10m ./...
   after_script:
-    - rm -f "${TF_ROOT}/authorized_key.json"
+  - rm -f "${TF_ROOT}/authorized_key.json"
+  rules:
+  - if: $TF_ACTION == "apply"
+
+.terraform:
+  image:
+    name: hashicorp/terraform:1.6.6
+    entrypoint:
+    - ''
+  resource_group: terraform-state
+  variables:
+    TF_HTTP_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate
+    TF_HTTP_LOCK_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate/lock
+    TF_HTTP_UNLOCK_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/tfstate/lock
+    TF_HTTP_USERNAME: gitlab-ci-token
+    TF_HTTP_LOCK_METHOD: POST
+    TF_HTTP_UNLOCK_METHOD: DELETE
+    TF_HTTP_RETRY_WAIT_MIN: '5'
+  before_script:
+  - cd "${TF_ROOT}"
+  - umask 077
+  - test -n "${AUTHORIZED_KEY:-}"
+  - printf '%s' "${AUTHORIZED_KEY}" | base64 -d > authorized_key.json
+  - export TF_HTTP_PASSWORD="${CI_JOB_TOKEN}"
+  - terraform init -input=false -no-color
+  after_script:
+  - rm -f "${TF_ROOT}/authorized_key.json"
+
+destroy_plan:
+  extends: .terraform
+  stage: plan
+  rules:
+  - if: $TF_ACTION == "destroy"
+  script:
+  - terraform validate -no-color
+  - terraform plan -destroy -input=false -no-color -out=destroy.tfplan
+  artifacts:
+    access: maintainer
+    expire_in: 1 day
+    paths:
+    - infra/destroy.tfplan
+    - infra/.terraform.lock.hcl
+
+destroy:
+  extends: .terraform
+  stage: destroy
+  allow_failure: false
+  rules:
+  - if: $TF_ACTION == "destroy"
+    when: manual
+  needs:
+  - job: destroy_plan
+    artifacts: true
+  script:
+  - terraform apply -input=false -no-color destroy.tfplan
