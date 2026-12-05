@@ -1,32 +1,18 @@
-# Start from the latest golang base image
-FROM golang:latest as builder
+FROM golang:1.26-alpine AS builder
 
-# Set the Current Working Directory inside the container
 WORKDIR /app
-
-# Copy go mod and sum files
 COPY go.mod go.sum ./
-
-# Download all dependencies. Dependencies will be cached if the go.mod and go.sum files are not changed
 RUN go mod download
-
-# Copy the source from the current directory to the Working Directory inside the container
 COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /app/backend-report .
 
-# Build the Go app
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
+FROM alpine:3.24
 
-
-######## Start a new stage from scratch #######
-FROM alpine:latest  
-
-WORKDIR /root/
-
-# Copy the Pre-built binary file from the previous stage
-COPY --from=builder /app/main .
-
-# Expose port 8080 to the outside world
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S app \
+    && adduser -S -D -H -G app app
+WORKDIR /app
+COPY --from=builder --chown=app:app /app/backend-report /app/backend-report
+USER app
 EXPOSE 8080
-
-# Command to run the executable
-CMD ["./main"] 
+ENTRYPOINT ["/app/backend-report"]

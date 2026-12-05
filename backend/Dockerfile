@@ -1,31 +1,23 @@
-#Это так называемый мультистейдж docker-файл. Сначала делаем образ, который соберёт нам java-приложение,
-#а затем из него берём собранный артефакт и кладём его в новый образ, чтобы оставить в нём меньше лишнего
+FROM maven:3.8.2-openjdk-16-slim AS builder
 
-# build
-FROM maven:3.8.2-openjdk-16-slim as builder
-# задаём переменную VERSION, которая будет использоваться для сборки проекта
-ARG VERSION=${VERSION}
+ARG VERSION=0.0.0
+ENV VERSION=${VERSION}
 WORKDIR /usr/src/app
-COPY ./src ./src
-COPY *.xml ./
+COPY pom.xml checkstyle.xml ./
+COPY src ./src
+RUN mvn -B -ntp package
 
-RUN mvn package -Dversion.application=${VERSION}
+FROM eclipse-temurin:17-jre-alpine
 
-# release
-FROM openjdk:16-jdk-alpine
-ARG VERSION=${VERSION}
-WORKDIR /app
-# создаём пользователя jaruser
-RUN addgroup --system jaruser \
-    && adduser -S -s /bin/false -G jaruser jaruser -D -H \
-    && apk add --no-cache dumb-init==1.2.5-r0 \
-    && apk add --update curl \
-    && rm -rf /var/cache/apk/* \
+ARG VERSION=0.0.0
+RUN apk add --no-cache dumb-init curl ca-certificates \
+    && addgroup -S jaruser \
+    && adduser -S -D -H -s /sbin/nologin -G jaruser jaruser \
     && mkdir -p /logs/reports \
     && chown -R jaruser:jaruser /logs
-COPY --chown=jaruser:jaruser \
-     --from=builder /usr/src/app/target/sausage-store-${VERSION}.jar ./sausage-store.jar
+WORKDIR /app
+COPY --from=builder --chown=jaruser:jaruser \
+    /usr/src/app/target/sausage-store-${VERSION}.jar /app/sausage-store.jar
 EXPOSE 8080
-# приложение будет запускаться под пользователем jaruser
 USER jaruser
-ENTRYPOINT ["dumb-init", "java", "-jar", "-Dmyserver.bindPort=8080", "./sausage-store.jar"]
+ENTRYPOINT ["dumb-init", "--", "java", "-Dmyserver.bindPort=8080", "-jar", "/app/sausage-store.jar"]
