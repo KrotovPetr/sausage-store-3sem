@@ -30,3 +30,10 @@ resource "yandex_vpc_security_group" "infra_sg" {
     v4_cidr_blocks = ["0.0.0.0/0"]
   }
 }
+
+resource "yandex_vpc_subnet" "dev" {
+  name           = "sausage-store-dev-subnet"
+  zone           = var.dev_zone
+  network_id     = yandex_vpc_network.main.id
+  v4_cidr_blocks = ["10.43.0.0/24"]
+}

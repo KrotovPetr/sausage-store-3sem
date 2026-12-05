@@ -2,7 +2,7 @@ resource "yandex_compute_instance" "vm_dev" {
   name        = "vm-dev"
   hostname    = "vm-dev"
   platform_id = "standard-v3"
-  zone        = var.zone
+  zone        = var.dev_zone
 
   allow_stopping_for_update = true
 
@@ -26,7 +26,7 @@ resource "yandex_compute_instance" "vm_dev" {
   }
 
   network_interface {
-    subnet_id          = yandex_vpc_subnet.main.id
+    subnet_id          = yandex_vpc_subnet.dev.id
     nat                = true
     security_group_ids = [yandex_vpc_security_group.infra_sg.id]
   }

@@ -27,3 +27,9 @@ variable "subnet_cidr" {
   description = "IPv4 subnet CIDR"
   type        = string
 }
+
+variable "dev_zone" {
+  description = "Availability zone for the dev VM"
+  type        = string
+  default     = "ru-central1-d"
+}
